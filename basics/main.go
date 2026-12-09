@@ -11,6 +11,8 @@ type model struct {
 	choices  []string
 	cursor   int
 	selected map[int]struct{}
+	adding   bool
+	input    string
 }
 
 func initialModel() model {
@@ -30,6 +32,34 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	// Is key press?
 	case tea.KeyPressMsg:
+		// if adding new item, listen to text input
+		if m.adding {
+			switch msg.String() {
+			case "enter":
+				if m.input != "" {
+					m.choices = append(m.choices, m.input)
+				}
+				m.input = ""
+				m.adding = false
+
+			case "esc":
+				m.input = ""
+				m.adding = false
+
+			case "backspace":
+				if len(m.input) > 0 {
+					m.input = m.input[:len(m.input)-1]
+				}
+			case "space":
+				m.input += " "
+			default:
+				if len(msg.String()) == 1 {
+					m.input += msg.String()
+				}
+			}
+			return m, nil
+
+		}
 
 		// Yes, what key pressed?
 		switch msg.String() {
@@ -53,6 +83,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			} else {
 				m.cursor = 0
 			}
+
+		// add new item
+		case "a":
+			m.adding = true
+			return m, nil
 
 		// toggle the selected item
 		case "enter", "space":
@@ -89,7 +124,11 @@ func (m model) View() tea.View {
 	}
 
 	// footer
-	s += "\nPress q to quit.\n"
+	if m.adding {
+		s += fmt.Sprintf("\nNew item: %s_\n(enter to add, esc to cancel)\n", m.input)
+	} else {
+		s += "\nPress a to add, q to quit.\n"
+	}
 
 	// Send the UI for rendering
 	return tea.NewView(s)
