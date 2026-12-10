@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"charm.land/huh/v2"
@@ -63,22 +64,51 @@ func validateAmount(s string) error {
 	return nil
 }
 
+func validateCurrencyCode(s string) error {
+	s = strings.TrimSpace(s)
+	if len(s) != 3 {
+		return fmt.Errorf("use a 3-letter code")
+	}
+	return nil
+}
+
 func main() {
-	var fromCurrency, toCurrency, amount string
+	var fromCurrency, toCurrency, customFrom, customTo, amount string
 	currencies := []string{"USD", "EUR", "NOK", "JPY"}
+
+	currencyOptions := append(huh.NewOptions(currencies...), huh.
+		NewOption("Other...", "__other__"))
 
 	form := huh.NewForm(
 		huh.NewGroup(
 			huh.NewSelect[string]().
 				Title("Choose base currency").
-				Options(huh.NewOptions(currencies...)...).
+				Options(currencyOptions...).
 				Value(&fromCurrency),
 
 			huh.NewSelect[string]().
 				Title("Choose currency to convert into").
-				Options(huh.NewOptions(currencies...)...).
+				Options(currencyOptions...).
 				Value(&toCurrency),
+		),
 
+		huh.NewGroup(
+			huh.NewInput().
+				Title("Enter base currency code").
+				Placeholder("GBP").
+				Value(&customFrom).
+				Validate(validateCurrencyCode),
+		).WithHideFunc(func() bool { return fromCurrency != "__other__" }),
+
+		huh.NewGroup(
+			huh.NewInput().
+				Title("Enter target currency code").
+				Placeholder("SEK").
+				Value(&customTo).
+				Validate(validateCurrencyCode),
+		).WithHideFunc(func() bool { return toCurrency != "__other__" }),
+
+		huh.NewGroup(
 			huh.NewInput().
 				Title("How much to convert?").
 				Prompt("Amount: ").
@@ -86,8 +116,19 @@ func main() {
 				Validate(validateAmount),
 		),
 	)
+
 	if err := form.Run(); err != nil {
 		log.Fatal(err)
+	}
+
+	from := fromCurrency
+	if from == "__other__" {
+		from = strings.ToUpper(strings.TrimSpace(customFrom))
+	}
+
+	to := toCurrency
+	if to == "__other__" {
+		to = strings.ToUpper(strings.TrimSpace(customTo))
 	}
 
 	n, err := strconv.ParseFloat(amount, 64)
@@ -95,10 +136,10 @@ func main() {
 		log.Fatal(err)
 	}
 
-	result, err := convert(n, fromCurrency, toCurrency)
+	result, err := convert(n, from, to)
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	fmt.Printf("%.2f %s = %.2f %s\n", n, fromCurrency, result, toCurrency)
+	fmt.Printf("%.2f %s = %.2f %s\n", n, from, result, to)
 }
