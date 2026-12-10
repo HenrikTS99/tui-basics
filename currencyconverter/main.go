@@ -29,19 +29,19 @@ func validateAmount(s string) error {
 }
 
 func main() {
+	currencies := []string{"USD", "EUR", "NOK", "YEN"}
+
 	form := huh.NewForm(
 		huh.NewGroup(
-			huh.NewSelect[string]().Title("Choose base currency").Options(
-				huh.NewOption("USD", "USD"),
-				huh.NewOption("EUR", "EUR"),
-				huh.NewOption("NOK", "NOK"),
-			).Value(&fromCurrency),
+			huh.NewSelect[string]().
+				Title("Choose base currency").
+				Options(huh.NewOptions(currencies...)...).
+				Value(&fromCurrency),
 
-			huh.NewSelect[string]().Title("Choose currency to convert into").Options(
-				huh.NewOption("USD", "USD"),
-				huh.NewOption("EUR", "EUR"),
-				huh.NewOption("NOK", "NOK"),
-			).Value(&toCurrency),
+			huh.NewSelect[string]().
+				Title("Choose currency to convert into").
+				Options(huh.NewOptions(currencies...)...).
+				Value(&toCurrency),
 
 			huh.NewInput().
 				Title("How much to convert?").
