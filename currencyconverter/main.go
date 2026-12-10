@@ -1,18 +1,53 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
+	"net/http"
 	"strconv"
+	"time"
 
 	"charm.land/huh/v2"
 )
 
-var (
-	fromCurrency string
-	toCurrency   string
-	amount       string
-)
+type rateResponse struct {
+	Base  string
+	Quote string
+	Rate  float64
+}
+
+func convert(amount float64, from, to string) (float64, error) {
+	if from == to {
+		return amount, nil
+	}
+
+	url := fmt.Sprintf("https://api.frankfurter.dev/v2/rate/%s/%s", from, to)
+
+	client := &http.Client{Timeout: 10 * time.Second}
+
+	res, err := client.Get(url)
+	if err != nil {
+		return 0, err
+	}
+	// close response body to prevent memory leaks
+	defer res.Body.Close()
+
+	if res.StatusCode != http.StatusOK {
+		return 0, fmt.Errorf("api error: %s", res.Status)
+	}
+
+	var data rateResponse
+	if err := json.NewDecoder(res.Body).Decode(&data); err != nil {
+		return 0, err
+	}
+
+	if data.Rate == 0 {
+		return 0, fmt.Errorf("no rate returned for %s/%s", from, to)
+	}
+
+	return data.Rate * amount, nil
+}
 
 func validateAmount(s string) error {
 	if s == "" {
@@ -29,7 +64,8 @@ func validateAmount(s string) error {
 }
 
 func main() {
-	currencies := []string{"USD", "EUR", "NOK", "YEN"}
+	var fromCurrency, toCurrency, amount string
+	currencies := []string{"USD", "EUR", "NOK", "JPY"}
 
 	form := huh.NewForm(
 		huh.NewGroup(
@@ -53,5 +89,16 @@ func main() {
 	if err := form.Run(); err != nil {
 		log.Fatal(err)
 	}
-	fmt.Println("You chose:", amount, fromCurrency, "->", toCurrency)
+
+	n, err := strconv.ParseFloat(amount, 64)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	result, err := convert(n, fromCurrency, toCurrency)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	fmt.Printf("%.2f %s = %.2f %s\n", n, fromCurrency, result, toCurrency)
 }
