@@ -7,6 +7,7 @@ import (
 
 	"charm.land/bubbles/v2/progress"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 type model struct {
@@ -50,38 +51,36 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m model) View() tea.View {
+	s := lipgloss.JoinVertical(lipgloss.Left,
+		m.headerView(),
+		"",
+		m.memoryView(),
+		"",
+		"q quit",
+	)
+	return tea.NewView(s + "\n")
+}
+
+func (m model) headerView() string {
+	return fmt.Sprintf("System Dashboard\nLast update: %s ago",
+		time.Since(m.lastUpdate).Round(time.Second))
+}
+
+func (m model) memoryView() string {
 	if m.memErr != nil {
-		return tea.NewView(fmt.Sprintf("Memory error: %v\n\nq quit\n", m.memErr))
+		return fmt.Sprintf("Memory error: %v\n\nq quit\n", m.memErr)
 	}
-
-	s := fmt.Sprintf(`
-		System Dashboard
-
-		Last update: %s ago
-		Memory
-		%s %.1f%% 
-		Used: %.2f / %.2f GB 
-		Available: %.2f GB
-		Free: %.2f GB
-		Buffers: %.2f GB
-		Cached: %.2f GB
-		Active: %.2f GB
-
-		q quit
-		`,
-		time.Since(m.lastUpdate).Round(time.Second),
+	return fmt.Sprintf(
+		"Memory\n%s %.1f%%\nUsed: %.2f / %.2f GB\nAvailable: %.2f GB\nFree: %.2f GB\nBuffers: %.2f GB\nCached: %.2f GB\nActive: %.2f GB",
 		m.memBar.ViewAs(m.mem.UsedPct/100),
 		m.mem.UsedPct,
-		m.mem.UsedKB/1024/1024,
-		m.mem.TotalKB/1024/1024,
+		m.mem.UsedKB/1024/1024, m.mem.TotalKB/1024/1024,
 		m.mem.AvailableKB/1024/1024,
 		m.mem.FreeKB/1024/1024,
 		m.mem.BuffersKB/1024/1024,
 		m.mem.CachedKB/1024/1024,
 		m.mem.ActiveKB/1024/1024,
 	)
-
-	return tea.NewView(s)
 }
 
 func main() {
