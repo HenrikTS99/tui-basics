@@ -20,6 +20,9 @@ type model struct {
 	memBar progress.Model
 	memErr error
 
+	sys    SysStats
+	sysErr error
+
 	lastUpdate time.Time
 }
 
@@ -59,6 +62,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// update stats every tick
 	case tickMsg:
 		m.mem, m.memErr = readMemStats()
+		m.sys, m.sysErr = readSysStats()
 		m.lastUpdate = time.Time(msg)
 		return m, tick()
 	}

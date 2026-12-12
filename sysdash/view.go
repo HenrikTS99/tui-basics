@@ -45,7 +45,8 @@ func (m model) memoryView() string {
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(lipgloss.Color("221")).
 		Padding(0, 1).
-		Width(32)
+		Width(32).
+		Height(8)
 
 	title := m.baseStyle.Bold(true).Render
 
@@ -61,5 +62,29 @@ func (m model) memoryView() string {
 }
 
 func (m model) systemView() string {
-	return "TODO"
+	if m.sysErr != nil {
+		return fmt.Sprintf("System error: %v\n\nq quit\n", m.sysErr)
+	}
+	block := m.baseStyle.
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(lipgloss.Color("201")).
+		Padding(0, 1).
+		Width(32).
+		Height(8)
+
+	title := m.baseStyle.Bold(true).Render
+
+	battery := "Battery: N/A"
+	if m.sys.BatteryStatus != "No battery found" {
+		battery = fmt.Sprintf("Battery: %d%% (%s)", m.sys.BatteryPct, m.sys.BatteryStatus)
+	}
+
+	body := lipgloss.JoinVertical(lipgloss.Left,
+		title("SYS"),
+		fmt.Sprintf("OS: %s", m.sys.OS),
+		fmt.Sprintf("Kernel: %s", m.sys.Kernel),
+		fmt.Sprintf("Uptime: %s", m.sys.Uptime.Round(time.Second)),
+		battery,
+	)
+	return block.Render(body)
 }
