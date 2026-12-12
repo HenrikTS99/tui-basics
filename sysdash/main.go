@@ -11,6 +11,10 @@ import (
 )
 
 type model struct {
+	width  int
+	height int
+
+	baseStyle  lipgloss.Style
 	mem        MemStats
 	memErr     error
 	lastUpdate time.Time
@@ -20,8 +24,11 @@ type model struct {
 type tickMsg time.Time
 
 func initialModel() model {
-	p := progress.New(progress.WithDefaultBlend(), progress.WithWidth(30))
-	return model{memBar: p}
+	p := progress.New(progress.WithDefaultBlend(), progress.WithWidth(24))
+	return model{
+		memBar:    p,
+		baseStyle: lipgloss.NewStyle(),
+	}
 }
 
 func tick() tea.Cmd {
@@ -36,12 +43,18 @@ func (m model) Init() tea.Cmd {
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+
+	case tea.WindowSizeMsg:
+		m.height = msg.Height
+		m.width = msg.Width
+
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "q", "ctrl+c":
 			return m, tea.Quit
 		}
 
+	// update stats every tick
 	case tickMsg:
 		m.mem, m.memErr = readMemStats()
 		m.lastUpdate = time.Time(msg)
@@ -51,14 +64,19 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m model) View() tea.View {
-	s := lipgloss.JoinVertical(lipgloss.Left,
-		m.headerView(),
-		"",
-		m.memoryView(),
-		"",
-		"q quit",
-	)
-	return tea.NewView(s + "\n")
+	// sets width of the column to the width of the terminal (m.width)
+	column := m.baseStyle.Width(m.width).Padding(1, 0, 0, 0).Render
+
+	content := m.baseStyle.
+		Width(m.width).
+		Height(m.height).
+		Render(
+			lipgloss.JoinVertical(lipgloss.Left,
+				column(m.headerView()),
+				column(m.statsView()),
+			),
+		)
+	return tea.NewView(content)
 }
 
 func (m model) headerView() string {
@@ -66,21 +84,39 @@ func (m model) headerView() string {
 		time.Since(m.lastUpdate).Round(time.Second))
 }
 
+func (m model) statsView() string {
+	return lipgloss.JoinHorizontal(lipgloss.Top,
+		m.memoryView(),
+		m.systemView(),
+	)
+}
+
+func (m model) systemView() string {
+	return "TODO"
+}
+
 func (m model) memoryView() string {
 	if m.memErr != nil {
 		return fmt.Sprintf("Memory error: %v\n\nq quit\n", m.memErr)
 	}
-	return fmt.Sprintf(
-		"Memory\n%s %.1f%%\nUsed: %.2f / %.2f GB\nAvailable: %.2f GB\nFree: %.2f GB\nBuffers: %.2f GB\nCached: %.2f GB\nActive: %.2f GB",
+
+	block := m.baseStyle.
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(lipgloss.Color("221")).
+		Padding(0, 1).
+		Width(32)
+
+	title := m.baseStyle.Bold(true).Render
+
+	body := lipgloss.JoinVertical(lipgloss.Left,
+		title("MEM"),
 		m.memBar.ViewAs(m.mem.UsedPct/100),
-		m.mem.UsedPct,
-		m.mem.UsedKB/1024/1024, m.mem.TotalKB/1024/1024,
-		m.mem.AvailableKB/1024/1024,
-		m.mem.FreeKB/1024/1024,
-		m.mem.BuffersKB/1024/1024,
-		m.mem.CachedKB/1024/1024,
-		m.mem.ActiveKB/1024/1024,
+		fmt.Sprintf("Used:  %.2f / %.2f GB", m.mem.UsedKB/1024/1024, m.mem.TotalKB/1024/1024),
+		fmt.Sprintf("Available: %.2f GB", m.mem.AvailableKB/1024/1024),
+		fmt.Sprintf("Free: %.2f GB", m.mem.FreeKB/1024/1024),
+		fmt.Sprintf("Cache: %.2f GB", (m.mem.CachedKB+m.mem.BuffersKB)/1024/1024),
 	)
+	return block.Render(body)
 }
 
 func main() {
