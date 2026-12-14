@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bufio"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -17,6 +19,15 @@ type MemStats struct {
 	CachedKB,
 	ActiveKB,
 	UsedPct float64
+}
+
+type CPUStats struct {
+	UsagePct float64
+	prevIdle,
+	prevTotal uint64
+	TempC                float64
+	HasTemp              bool
+	Load1, Load5, Load15 float64
 }
 
 type SysStats struct {
@@ -161,4 +172,125 @@ func readMemStats() (MemStats, error) {
 		ActiveKB:    active,
 		UsedPct:     (used / total) * 100,
 	}, nil
+}
+
+func getCPUPct(prevTotal, prevIdle uint64) (CPUPct float64, total, idle uint64, err error) {
+	file, err := os.Open("/proc/stat")
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	defer file.Close()
+
+	scanner := bufio.NewScanner(file)
+	if !scanner.Scan() {
+		if err := scanner.Err(); err != nil {
+			return 0, 0, 0, err
+		}
+		return 0, 0, 0, fmt.Errorf("empty /proc/stat")
+	}
+	first := scanner.Text()
+	total, idle, err = parseCPULine(first)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+
+	totalDelta := total - prevTotal
+	idleDelta := idle - prevIdle
+	if prevTotal == 0 || totalDelta <= 0 {
+		return 0.0, total, idle, nil
+	}
+	return (1.0 - float64(idleDelta)/float64(totalDelta)) * 100, total, idle, nil
+}
+
+func parseCPULine(line string) (uint64, uint64, error) {
+	var total, idle uint64
+	fields := strings.Fields(line)
+	if len(fields) < 6 {
+		return 0, 0, fmt.Errorf("malformed /proc/stat cpu line")
+	}
+
+	for i, field := range fields[1:] {
+		val, err := strconv.ParseUint(field, 10, 64)
+		if err != nil {
+			return 0, 0, err
+		}
+		// get idle and iowait, (off by one due to fields[1:])
+		if i == 3 || i == 4 {
+			idle += val
+		}
+		total += val
+
+	}
+	return total, idle, nil
+}
+
+func readCPUStats(prevTotal, prevIdle uint64) (CPUStats, error) {
+	data, err := os.ReadFile("/proc/loadavg")
+	if err != nil {
+		return CPUStats{}, err
+	}
+	var usagePct, tempC, load1, load5, load15 float64
+	var idle, total uint64
+
+	fields := strings.Fields(string(data))
+	if len(fields) < 3 {
+		return CPUStats{}, fmt.Errorf("malformed /proc/loadavg")
+	}
+
+	loads := [3]float64{}
+	for i := range loads {
+		v, err := strconv.ParseFloat(fields[i], 64)
+		if err != nil {
+			return CPUStats{}, err
+		}
+		loads[i] = v
+	}
+	load1, load5, load15 = loads[0], loads[1], loads[2]
+
+	tempC, err = findCPUTempC()
+	hasTemp := err == nil
+	if err != nil {
+		tempC = 0
+	}
+
+	usagePct, total, idle, err = getCPUPct(prevTotal, prevIdle)
+	if err != nil {
+		return CPUStats{}, err
+	}
+	return CPUStats{
+		UsagePct:  usagePct,
+		prevIdle:  idle,
+		prevTotal: total,
+		TempC:     tempC,
+		HasTemp:   hasTemp,
+		Load1:     load1,
+		Load5:     load5,
+		Load15:    load15,
+	}, nil
+}
+
+func findCPUTempC() (float64, error) {
+	zones, err := filepath.Glob("/sys/class/thermal/thermal_zone*")
+	if err != nil {
+		return 0, err
+	}
+
+	for _, zone := range zones {
+		nameBytes, err := os.ReadFile(filepath.Join(zone, "type"))
+		if err != nil {
+			continue
+		}
+		if strings.TrimSpace(string(nameBytes)) == "x86_pkg_temp" {
+			tempBytes, err := os.ReadFile(filepath.Join(zone, "temp"))
+			if err != nil {
+				return 0, err
+			}
+			v, err := strconv.ParseFloat(strings.TrimSpace(string(tempBytes)), 64)
+			if err != nil {
+				return 0, err
+			}
+			return v / 1000, nil
+		}
+	}
+	return 0, fmt.Errorf("x86_pkg_temp not found")
 }

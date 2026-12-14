@@ -23,6 +23,10 @@ type model struct {
 	sys    SysStats
 	sysErr error
 
+	cpu    CPUStats
+	cpuBar progress.Model
+	cpuErr error
+
 	lastUpdate time.Time
 }
 
@@ -32,6 +36,7 @@ func initialModel() model {
 	p := progress.New(progress.WithDefaultBlend(), progress.WithWidth(24))
 	return model{
 		memBar:    p,
+		cpuBar:    p,
 		baseStyle: lipgloss.NewStyle(),
 	}
 }
@@ -63,6 +68,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tickMsg:
 		m.mem, m.memErr = readMemStats()
 		m.sys, m.sysErr = readSysStats()
+		m.cpu, m.cpuErr = readCPUStats(m.cpu.prevTotal, m.cpu.prevIdle)
 		m.lastUpdate = time.Time(msg)
 		return m, tick()
 	}

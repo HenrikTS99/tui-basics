@@ -32,6 +32,7 @@ func (m model) headerView() string {
 func (m model) statsView() string {
 	return lipgloss.JoinHorizontal(lipgloss.Top,
 		m.memoryView(),
+		m.cpuView(),
 		m.systemView(),
 	)
 }
@@ -57,6 +58,34 @@ func (m model) memoryView() string {
 		fmt.Sprintf("Available: %.2f GB", m.mem.AvailableKB/1024/1024),
 		fmt.Sprintf("Free: %.2f GB", m.mem.FreeKB/1024/1024),
 		fmt.Sprintf("Cache: %.2f GB", (m.mem.CachedKB+m.mem.BuffersKB)/1024/1024),
+	)
+	return block.Render(body)
+}
+
+func (m model) cpuView() string {
+	if m.cpuErr != nil {
+		return fmt.Sprintf("CPU error: %v\n\nq quit\n", m.cpuErr)
+	}
+
+	block := m.baseStyle.
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(lipgloss.Color("186")).
+		Padding(0, 1).
+		Width(32).
+		Height(8)
+
+	title := m.baseStyle.Bold(true).Render
+
+	temp := "Temp: N/A"
+	if m.cpu.HasTemp {
+		temp = fmt.Sprintf("%.0f°C", m.cpu.TempC)
+	}
+
+	body := lipgloss.JoinVertical(lipgloss.Left,
+		title("CPU"),
+		m.cpuBar.ViewAs(m.cpu.UsagePct/100),
+		temp,
+		fmt.Sprintf("Load avg: %.2f %.2f %.2f", m.cpu.Load1, m.cpu.Load5, m.cpu.Load15),
 	)
 	return block.Render(body)
 }
